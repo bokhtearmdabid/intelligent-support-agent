@@ -29,6 +29,7 @@ class LLMResult:
     sources: tuple = ()
     retrieval_status: str = ""
     intent: str = ""
+    pending_request: str = ""
 
 
 @lru_cache(maxsize=1)

@@ -56,3 +56,61 @@ class ChatMessage(models.Model):
     class Meta:
         ordering = ["created_at", "id"]
         indexes = [models.Index(fields=["conversation", "created_at"])]
+
+class RefundRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending review"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    class Notify(models.TextChoices):
+        WAITING = "waiting", "Waiting"
+        SENDING = "sending", "Sending"
+        SENT = "sent", "Sent"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    order = models.ForeignKey(
+        "shop.Order", on_delete=models.PROTECT, related_name="refund_requests"
+    )
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="refund_requests"
+    )
+    conversation = models.ForeignKey(
+        SupportConversation, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="refund_requests",
+    )
+    reason = models.CharField(max_length=500)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)    # অনুরোধের মুহূর্তের snapshot
+    eligibility = models.JSONField(default=dict, blank=True)         # তখনকার যোগ্যতা-হিসাব
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    graph_thread_id = models.CharField(max_length=64, blank=True)    # কোন থামানো run resume হবে
+
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.PROTECT, related_name="decided_refund_requests",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True)     # customer-কে দেখানো হয়
+    notify_status = models.CharField(max_length=10, choices=Notify.choices, default=Notify.WAITING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["status", "-created_at"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order"], condition=models.Q(status="pending"),
+                name="one_pending_refund_per_order",
+            ),
+            models.UniqueConstraint(
+                fields=["order"], condition=models.Q(status="approved"),
+                name="one_approved_refund_per_order",
+            ),
+            models.UniqueConstraint(
+                fields=["graph_thread_id"], condition=~models.Q(graph_thread_id=""),
+                name="unique_graph_thread_per_refund",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.order_id}:{self.status}"        

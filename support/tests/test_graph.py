@@ -12,6 +12,7 @@ from support.prompts import UNDERSTAND_SYSTEM, render_user_turn
 from support.rag import RagContext, retrieve_for_query
 from support.tests.test_agent import make_tool, tool_call, usage
 from support.tests.test_rag import chunk
+from langgraph.checkpoint.memory import InMemorySaver
 
 USER = object()      # কোনো আসল user লাগে না: tool-গুলো নকল
 
@@ -57,7 +58,8 @@ def run(model, *, history=(), message="q", context=None, tools=None):
     with patch.object(graph_module, "get_chat_model", return_value=model), \
          patch.object(graph_module, "build_tools",
                       return_value=tools if tools is not None else [make_tool()]) as build, \
-         patch.object(graph_module, "retrieve_for_query", return_value=context) as retrieve:
+         patch.object(graph_module, "retrieve_for_query", return_value=context) as retrieve, \
+         patch.object(graph_module, "get_checkpointer", return_value=InMemorySaver()):
         result = run_agent(USER, list(history), message)
     return result, retrieve, build
 
@@ -240,3 +242,9 @@ class RetrieveForQueryTests(SimpleTestCase):
 
     def test_not_needed_marker_is_rendered(self):
         self.assertIn('status="not_needed"', render_user_turn("q", RagContext("not_needed")))
+
+class HistoryMergeTests(SimpleTestCase):
+    def test_consecutive_same_role_messages_are_merged(self):
+        from support.graph import merge_consecutive
+        merged = merge_consecutive([("user", "q"), ("assistant", "pending"), ("assistant", "decision")])
+        self.assertEqual(merged, [("user", "q"), ("assistant", "pending\n\ndecision")])        
