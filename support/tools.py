@@ -112,3 +112,34 @@ def build_tools(user):
             ),
         ),
     ]
+
+SENSITIVE_TOOL_NAMES = frozenset({"request_refund"})
+
+
+class RequestRefundArgs(BaseModel):
+    order_number: str = Field(
+        description="The order number the customer wants refunded, for example ORD-AB12CD34."
+    )
+    reason: str = Field(
+        description="Why the customer wants a refund, in the customer's own words, in one or two sentences."
+    )
+
+
+def build_action_tools():
+    """শুধু schema: LLM জানে এই action আছে। এই ফাংশন কখনো সরাসরি চলে না:
+    গ্রাফের approval node এটা সামলায় (থামে, মানুষের সিদ্ধান্ত অপেক্ষা করে)।"""
+
+    def request_refund(order_number: str, reason: str) -> str:
+        return _error("not_executable", "This action is handled by the approval workflow.")
+
+    return [
+        StructuredTool.from_function(
+            func=request_refund, name="request_refund", args_schema=RequestRefundArgs,
+            description=(
+                "Submit a refund request for one of the customer's orders for the support team "
+                "to review. It never refunds anything by itself: a human decides, and the result "
+                "of this tool contains that decision. Only call it after check_refund_eligibility "
+                "showed the order is eligible and the customer has confirmed they want to submit."
+            ),
+        ),
+    ]

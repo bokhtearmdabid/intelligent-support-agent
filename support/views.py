@@ -22,6 +22,7 @@ from .services import (
     recent_history,
     save_exchange,
 )
+from .refunds import link_request_to_conversation
 
 
 class ChatView(APIView):
@@ -30,74 +31,48 @@ class ChatView(APIView):
     throttle_scope = "chat"
 
     def post(self, request):
-        # Validate incoming request
         serializer = ChatRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
         message = serializer.validated_data["message"]
         conversation_id = serializer.validated_data.get("conversation_id")
 
         conversation = None
         history = []
-
-        # Load existing conversation and verify ownership
         if conversation_id:
             try:
                 conversation = get_conversation_for_customer(
-                    request.user,
-                    conversation_id,
+                    request.user, conversation_id
                 )
             except SupportConversation.DoesNotExist:
-                # Same response for nonexistent and unauthorized conversations
-                raise NotFound()
+                raise NotFound()   # অন্যেরটা আর অস্তিত্বহীন: একই উত্তর
+            history = recent_history(conversation, settings.CHAT_HISTORY_LIMIT)
 
-            history = recent_history(
-                conversation,
-                settings.CHAT_HISTORY_LIMIT,
-            )
-
-        # Ownership verification completed.
-        # Now safely execute the agent graph.
         try:
-            result = run_agent(
-                request.user,
-                history,
-                message,
-            )
-
+            result = run_agent(request.user, history, message)
         except LLMUnavailable:
             return Response(
-                {
-                    "detail": (
-                        "The assistant is temporarily unavailable. "
-                        "Please try again in a moment."
-                    )
-                },
+                {"detail": "The assistant is temporarily unavailable. "
+                           "Please try again in a moment."},
                 status=503,
             )
 
-        # Save user message, assistant response and agent metadata
         conversation = save_exchange(
-            request.user,
-            conversation,
-            message,
-            result,
+            request.user, conversation, message, result,
             sources=result.sources,
             retrieval_status=result.retrieval_status,
             tool_trace=result.tool_trace,
             intent=result.intent,
         )
-
-        # Return API response
-        return Response(
-            {
-                "conversation_id": conversation.public_id,
-                "reply": result.text,
-                "sources": list(result.sources),
-            },
-            status=201,
-        )
-
+        payload = {
+            "conversation_id": conversation.public_id,
+            "reply": result.text,
+            "sources": list(result.sources),
+        }
+        if result.pending_request:
+            # নতুন কথোপকথন আগে ছিল না, তাই অনুরোধটা এখন জোড়া লাগে
+            link_request_to_conversation(result.pending_request, request.user, conversation)
+            payload["pending_request"] = result.pending_request
+        return Response(payload, status=201)
 
 class ConversationViewSet(ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]

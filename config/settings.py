@@ -138,6 +138,7 @@ REST_FRAMEWORK = {
         "anon": "30/min",
         "user": "120/min",
         "chat": "10/min",
+        "staff": "60/min",
     },
 }
 
