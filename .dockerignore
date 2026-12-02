@@ -1,0 +1,14 @@
+.git
+.github
+venv
+__pycache__
+*.pyc
+.env
+.env.*
+!.env.*.example
+staticfiles
+support/eval/reports
+cookies*.txt
+*.log
+docker-compose*.yml
+docs
