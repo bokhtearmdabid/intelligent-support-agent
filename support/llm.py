@@ -10,13 +10,28 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from pydantic import ValidationError
 
 from .prompts import PROMPT_VERSION, SYSTEM_PROMPT, render_user_turn
+import threading
+import time
 
 logger = logging.getLogger(__name__)
 
 
 class LLMUnavailable(Exception):
     """Provider ব্যর্থ, ধীর বা অকেজো উত্তর দিয়েছে।"""
+    
+OUTAGE_MARKERS = ("UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "429", "503", "504")
 
+
+def is_provider_outage(exc):
+    """সাময়িক সরবরাহকারী-ত্রুটি (ভিড়, timeout, কোটা)?
+
+    ত্রুটির বার্তার শুরু দেখে অনুমান করে (Google-এর বার্তা "503 UNAVAILABLE…" দিয়ে শুরু হয়)।
+    library-র বার্তার ধরন বদলালে এখানে সংশোধন লাগতে পারে।
+    """
+    if isinstance(exc, TimeoutError):
+        return True
+    head = str(exc)[:80]
+    return any(marker in head for marker in OUTAGE_MARKERS)
 
 @dataclass(frozen=True)
 class LLMResult:
@@ -33,23 +48,25 @@ class LLMResult:
 
 
 @lru_cache(maxsize=1)
-def get_chat_model():
-    if not settings.LLM_MODEL:
-        raise ImproperlyConfigured("LLM_MODEL is not set in .env")
-
+def _build_model(name):
     kwargs = {
         "timeout": settings.LLM_TIMEOUT,
         "max_retries": settings.LLM_MAX_RETRIES,
         "max_tokens": settings.LLM_MAX_TOKENS,
     }
-
     if settings.LLM_TEMPERATURE is not None:
         kwargs["temperature"] = settings.LLM_TEMPERATURE
+    return init_chat_model(model=name, model_provider=settings.LLM_PROVIDER, **kwargs)
 
-    return init_chat_model(
-        model=settings.LLM_MODEL,
-        model_provider=settings.LLM_PROVIDER,
-        **kwargs,
+
+@lru_cache(maxsize=1)
+def get_chat_model():
+    if not settings.LLM_MODEL:
+        raise ImproperlyConfigured("LLM_MODEL is not set in .env")
+    fallback = _build_model(settings.LLM_FALLBACK_MODEL) if settings.LLM_FALLBACK_MODEL else None
+    return ResilientModel(
+        _build_model(settings.LLM_MODEL), fallback,
+        CircuitBreaker(settings.LLM_BREAKER_THRESHOLD, settings.LLM_BREAKER_COOLDOWN),
     )
 
 
@@ -188,3 +205,67 @@ def generate_reply(history, user_message, context=None, tools=None) -> LLMResult
         tool_trace=tuple(trace),
 
     )
+class CircuitBreaker:
+    """পরপর threshold বার ব্যর্থ হলে cooldown সেকেন্ড "খোলা" থাকে।
+    প্রক্রিয়া-প্রতি (একাধিক worker হলে প্রত্যেকের নিজস্ব)।"""
+
+    def __init__(self, threshold=3, cooldown=30.0, clock=time.monotonic):
+        self.threshold, self.cooldown, self._clock = threshold, cooldown, clock
+        self._failures = 0
+        self._opened_at = None
+        self._lock = threading.Lock()
+
+    def allow(self):
+        with self._lock:
+            if self._opened_at is None:
+                return True
+            return self._clock() - self._opened_at >= self.cooldown   # cooldown শেষ: পরীক্ষামূলক call
+
+    def record_success(self):
+        with self._lock:
+            self._failures = 0
+            self._opened_at = None
+
+    def record_failure(self):
+        with self._lock:
+            self._failures += 1
+            if self._failures >= self.threshold:
+                self._opened_at = self._clock()
+
+
+class ResilientModel:
+    """প্রধান model + ঐচ্ছিক fallback + circuit breaker। শুধু provider-ভিড়ে বিকল্পে যায়।"""
+
+    def __init__(self, primary, fallback=None, breaker=None):
+        self.primary, self.fallback = primary, fallback
+        self.breaker = breaker or CircuitBreaker()
+
+    def _derive(self, method, *args, **kwargs):
+        primary = getattr(self.primary, method)(*args, **kwargs)
+        fallback = (getattr(self.fallback, method)(*args, **kwargs)
+                    if self.fallback is not None else None)
+        return ResilientModel(primary, fallback, self.breaker)
+
+    def bind_tools(self, tools, **kwargs):
+        return self._derive("bind_tools", tools, **kwargs)
+
+    def with_structured_output(self, schema, **kwargs):
+        return self._derive("with_structured_output", schema, **kwargs)
+
+    def invoke(self, messages, **kwargs):
+        if self.breaker.allow():
+            try:
+                result = self.primary.invoke(messages, **kwargs)
+            except Exception as exc:
+                if not is_provider_outage(exc):
+                    raise                                  # অন্য ধরনের ভুল লুকানো চলবে না
+                self.breaker.record_failure()
+                if self.fallback is None:
+                    raise
+                logger.warning("Primary model unavailable; using the fallback model", exc_info=True)
+            else:
+                self.breaker.record_success()
+                return result
+        elif self.fallback is None:
+            raise LLMUnavailable("circuit open: the LLM provider is unavailable")
+        return self.fallback.invoke(messages, **kwargs)

@@ -57,11 +57,8 @@ def _fail(error, message):
 
 
 def open_refund_request(user, thread_id, args):
-    """একটা অনুরোধ তৈরি করে (PENDING)। কখনো টাকা ছোঁয় না।
-
-    Idempotent: গ্রাফ resume হলে approval node আবার চলে, তাই একই thread_id-র
-    অনুরোধ থাকলে নতুন না বানিয়ে সেটাই ফেরত দেয়।
-    """
+    if not getattr(user, "is_authenticated", False):
+        return _fail("not_authenticated", "Login is required.")
     existing = RefundRequest.objects.filter(graph_thread_id=thread_id, customer=user).first()
     if existing:
         return RequestOutcome(request=existing)

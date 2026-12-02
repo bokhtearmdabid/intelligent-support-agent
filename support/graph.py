@@ -151,6 +151,8 @@ def build_graph(user, checkpointer=None):
                 SystemMessage(content=UNDERSTAND_SYSTEM),
                 HumanMessage(content=render_router_input(state.get("history") or [], question)),
             ])
+        except LLMUnavailable:
+            raise                                   # circuit খোলা: দ্রুত ব্যর্থ
         except Exception:
             logger.warning("Router failed; falling back to intent=both", exc_info=True)
             return fallback
@@ -332,15 +334,15 @@ def _discard_thread(checkpointer, thread_id):
         logger.warning("Could not delete checkpoint thread %s", thread_id, exc_info=True)
 
 
-def _result(final, *, text, pending_request="", tokens=True, extra_trace=()):
+def _result(final, *, text, pending_request="", offset=(0, 0), extra_trace=()):
     context = context_from_state(final)
-    saw = tokens and final.get("saw_usage")
+    saw = final.get("saw_usage")
     return LLMResult(
         text=text,
         model_name=settings.LLM_MODEL,
         prompt_version=PROMPT_VERSION,
-        input_tokens=final.get("input_tokens") if saw else None,
-        output_tokens=final.get("output_tokens") if saw else None,
+        input_tokens=(final.get("input_tokens") or 0) - offset[0] if saw else None,
+        output_tokens=(final.get("output_tokens") or 0) - offset[1] if saw else None,
         tool_trace=tuple(final.get("trace") or ()) + tuple(extra_trace),
         sources=tuple(sources_for_api(context)),
         retrieval_status=context.status,
@@ -349,8 +351,9 @@ def _result(final, *, text, pending_request="", tokens=True, extra_trace=()):
     )
 
 
-def run_agent(user, history, message) -> LLMResult:
-    checkpointer = get_checkpointer()
+def run_agent(user, history, message, *, checkpointer=None) -> LLMResult:
+    if checkpointer is None:
+        checkpointer = get_checkpointer()
     graph = build_graph(user, checkpointer)
     thread_id = uuid.uuid4().hex                 # প্রতি turn-এ নতুন: স্মৃতি DB-র history থেকে আসে
     config = _config(thread_id)
@@ -379,12 +382,14 @@ def resume_agent(user, thread_id) -> LLMResult:
     graph = build_graph(user, checkpointer)
     config = _config(thread_id)
 
-    if not graph.get_state(config).next:
+    snapshot = graph.get_state(config)
+    if not snapshot.next:
         raise NotResumable("no paused run for this thread")
+    # pause পর্যন্ত যা খরচ হয়েছে তা আগের বার্তায় গোনা: এখানে শুধু resume-এর পরের অংশ
+    before = (snapshot.values.get("input_tokens", 0), snapshot.values.get("output_tokens", 0))
 
     final = _invoke(graph, Command(resume="decided"), config)
     if final.get("__interrupt__"):
         raise NotResumable("graph paused again")
     _discard_thread(checkpointer, thread_id)
-    # Pause-এর আগের token আগের বার্তায় গোনা হয়েছে: দুবার না গুনতে এখানে None
-    return _result(final, text=final["answer"], tokens=False)
+    return _result(final, text=final["answer"], offset=before)

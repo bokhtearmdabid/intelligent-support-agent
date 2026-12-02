@@ -180,6 +180,17 @@ LLM_TIMEOUT = int(os.getenv("LLM_TIMEOUT", "30"))
 LLM_MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "2"))
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "700"))
 
+LLM_FALLBACK_MODEL = os.getenv("LLM_FALLBACK_MODEL", "")         
+LLM_BREAKER_THRESHOLD = int(os.getenv("LLM_BREAKER_THRESHOLD", "3"))
+LLM_BREAKER_COOLDOWN = float(os.getenv("LLM_BREAKER_COOLDOWN", "30"))
+
+# খরচের হিসাব: দাম নিজে বসাও (Google-এর বর্তমান pricing পাতা দেখে)। ০ = হিসাব দেখাবে না
+LLM_PRICE_INPUT_PER_M = float(os.getenv("LLM_PRICE_INPUT_PER_M", "0"))
+LLM_PRICE_OUTPUT_PER_M = float(os.getenv("LLM_PRICE_OUTPUT_PER_M", "0"))
+
+DAILY_TOKEN_BUDGET = int(os.getenv("DAILY_TOKEN_BUDGET", "50000"))
+NOTIFY_INLINE = os.getenv("NOTIFY_INLINE", "True") == "True"
+
 # ---- Chat ----
 CHAT_HISTORY_LIMIT = 20         
 CHAT_MESSAGE_MAX_CHARS = 2000
