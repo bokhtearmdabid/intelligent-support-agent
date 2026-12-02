@@ -2,7 +2,7 @@ import logging
 
 from django.db import transaction
 from django.utils import timezone
-
+from datetime import timedelta
 from .graph import resume_agent
 from .models import ChatMessage, RefundRequest, SupportConversation
 
@@ -64,8 +64,25 @@ def notify_customer(pk):
         _post_message(refund, _resume_or_none(refund))
     except Exception:
         logger.exception("Could not notify customer for refund request %s", refund.public_id)
-        RefundRequest.objects.filter(pk=pk).update(notify_status=RefundRequest.Notify.WAITING)
+        RefundRequest.objects.filter(pk=pk).update(notify_status=RefundRequest.Notify.SENDING, notify_claimed_at=timezone.now())
         return "failed"
 
     RefundRequest.objects.filter(pk=pk).update(notify_status=RefundRequest.Notify.SENT)
     return "sent"
+
+STUCK_AFTER = timedelta(minutes=10)
+
+
+def process_waiting():
+    """অপেক্ষমাণ সব সিদ্ধান্তের বিজ্ঞপ্তি পাঠায়। ফেরত: কতটা গেল।"""
+    # মাঝপথে মরা প্রক্রিয়ার আটকে-থাকা "sending" ফিরিয়ে আনা
+    RefundRequest.objects.filter(
+        notify_status=RefundRequest.Notify.SENDING,
+        notify_claimed_at__lt=timezone.now() - STUCK_AFTER,
+    ).update(notify_status=RefundRequest.Notify.WAITING)
+
+    pks = list(RefundRequest.objects.filter(
+        status__in=[RefundRequest.Status.APPROVED, RefundRequest.Status.REJECTED],
+        notify_status=RefundRequest.Notify.WAITING,
+    ).values_list("pk", flat=True))
+    return sum(1 for pk in pks if notify_customer(pk) == "sent")
