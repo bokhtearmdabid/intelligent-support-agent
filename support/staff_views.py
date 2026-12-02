@@ -11,6 +11,7 @@ from .refunds import (
     AlreadyDecided, CannotRefund, NotAllowed, NoteRequired, decide_refund_request,
 )
 from .staff_serializers import DecisionSerializer, StaffRefundRequestSerializer
+from django.conf import settings
 
 
 class RefundRequestViewSet(ReadOnlyModelViewSet):
@@ -38,6 +39,7 @@ class RefundRequestViewSet(ReadOnlyModelViewSet):
             decided = decide_refund_request(
                 refund.public_id, request.user,
                 approve=body.validated_data["decision"] == "approve",
+                notification = notify_customer(decided.pk) if settings.NOTIFY_INLINE else "queued",
                 note=body.validated_data["note"],
             )
         except NotAllowed as exc:

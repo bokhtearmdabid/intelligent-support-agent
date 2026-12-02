@@ -8,6 +8,7 @@ from accounts.models import Customer
 from shop.models import Payment, Product
 from support.models import RefundRequest
 from support.tests.test_tools import make_order
+from django.test import override_settings
 
 
 class StaffApiTests(APITestCase):
@@ -97,3 +98,12 @@ class StaffApiTests(APITestCase):
             "/api/staff/refund-requests/00000000-0000-0000-0000-000000000000/decision/",
             {"decision": "approve"}, format="json")
         self.assertEqual(response.status_code, 404)
+
+    @override_settings(NOTIFY_INLINE=False)
+    def test_notification_is_only_queued_when_inline_notify_is_off(self):
+        self.login(self.staff)
+        with patch("support.staff_views.notify_customer") as notify:
+            response = self.client.post(self.url, {"decision": "approve"}, format="json")
+        self.assertEqual(response.data["customer_notification"], "queued")
+        notify.assert_not_called()
+        self.assertEqual(RefundRequest.objects.get().notify_status, "waiting")

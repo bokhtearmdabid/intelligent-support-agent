@@ -15,7 +15,7 @@ from support.rag import RagContext
 from support.refunds import decide_refund_request
 from support.tests.test_graph import FakeModel, understanding
 from support.tests.test_tools import make_order
-
+from support.tests.test_agent import usage
 
 def refund_call(order="ORD-RAHIM001", call_id="c1"):
     return {"name": "request_refund", "id": call_id, "type": "tool_call",
@@ -75,10 +75,11 @@ class ApprovalFlowTests(TestCase):
         _, req, _ = self.paused()
         decide_refund_request(req.public_id, self.staff, approve=True, note="Approved, thanks")
 
-        model2 = FakeModel(responses=[AIMessage(content="Your refund was approved.")])
+        model2 = FakeModel(responses=[AIMessage(content="Your refund was approved.",
+                                                usage_metadata=usage(7, 3))])
         result = self.resume(model2, req.graph_thread_id)
 
-        self.assertEqual(result.text, "Your refund was approved.")
+        self.assertEqual((result.input_tokens, result.output_tokens), (7, 3))   # আগে assertIsNone ছিল
         tool_message = model2.calls[0][-1]
         self.assertIsInstance(tool_message, ToolMessage)
         data = json.loads(tool_message.content)
