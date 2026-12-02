@@ -4,10 +4,13 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from .envutil import env_bool, env_list, validate_secret_key
+import sys
 
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
 
 # ---------- মূল ----------
 DEBUG = env_bool("DEBUG", False)
