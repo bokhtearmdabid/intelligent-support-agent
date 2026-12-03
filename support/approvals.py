@@ -64,7 +64,7 @@ def notify_customer(pk):
         _post_message(refund, _resume_or_none(refund))
     except Exception:
         logger.exception("Could not notify customer for refund request %s", refund.public_id)
-        RefundRequest.objects.filter(pk=pk).update(notify_status=RefundRequest.Notify.SENDING, notify_claimed_at=timezone.now())
+        RefundRequest.objects.filter(pk=pk).update(notify_status=RefundRequest.Notify.WAITING, notify_claimed_at=None)
         return "failed"
 
     RefundRequest.objects.filter(pk=pk).update(notify_status=RefundRequest.Notify.SENT)

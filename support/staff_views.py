@@ -39,7 +39,6 @@ class RefundRequestViewSet(ReadOnlyModelViewSet):
             decided = decide_refund_request(
                 refund.public_id, request.user,
                 approve=body.validated_data["decision"] == "approve",
-                notification = notify_customer(decided.pk) if settings.NOTIFY_INLINE else "queued",
                 note=body.validated_data["note"],
             )
         except NotAllowed as exc:
@@ -50,7 +49,7 @@ class RefundRequestViewSet(ReadOnlyModelViewSet):
             return Response({"detail": exc.message, "code": exc.code}, status=409)
 
         # সিদ্ধান্ত commit হয়ে গেছে। এখন (ধীর কাজ) customer-কে জানানো
-        notification = notify_customer(decided.pk)
+        notification = notify_customer(decided.pk) if settings.NOTIFY_INLINE else "queued"
         decided.refresh_from_db()
         data = StaffRefundRequestSerializer(decided).data
         data["customer_notification"] = notification

@@ -27,6 +27,6 @@ def readyz(request):
         if cache.get("readyz") != "1":
             raise RuntimeError("cache round-trip failed")
     except Exception:
-        logger.exception("readiness check failed")          # বিস্তারিত শুধু লগে
+        logger.exception("readiness check failed")      
         return JsonResponse({"status": "unavailable"}, status=503)
     return JsonResponse({"status": "ok"})
