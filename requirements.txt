@@ -58,7 +58,7 @@ pyasn1_modules==0.4.2
 pycparser==3.12
 pydantic==2.14.4
 pydantic_core==2.50.5
-pypdf==7.1.1
+pypdf==7.2.0
 python-dotenv==1.2.4
 PyYAML==6.0.3
 redis==8.2.0
