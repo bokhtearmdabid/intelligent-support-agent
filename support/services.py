@@ -25,7 +25,8 @@ def recent_history(conversation, limit):
 
 @transaction.atomic
 def save_exchange(user, conversation, user_text, result, *,
-                  sources=(), retrieval_status="", tool_trace=(), intent=""):
+                  sources=(), retrieval_status="", tool_trace=(), intent="",
+                  latency_ms=None):
     if conversation is None:
         conversation = SupportConversation.objects.create(
             customer=user, title=user_text[:80]
@@ -47,6 +48,7 @@ def save_exchange(user, conversation, user_text, result, *,
         retrieval_status=retrieval_status,
         tool_calls=list(tool_trace),
         intent=intent,
+        latency_ms=latency_ms,
     )
     conversation.save(update_fields=["updated_at"])
     return conversation

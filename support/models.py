@@ -50,6 +50,7 @@ class ChatMessage(models.Model):
     input_tokens = models.PositiveIntegerField(null=True, blank=True)
     output_tokens = models.PositiveIntegerField(null=True, blank=True)
     intent = models.CharField(max_length=12, blank=True)
+    latency_ms = models.PositiveIntegerField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -92,6 +93,7 @@ class RefundRequest(models.Model):
     decided_at = models.DateTimeField(null=True, blank=True)
     decision_note = models.CharField(max_length=300, blank=True)     # customer-কে দেখানো হয়
     notify_status = models.CharField(max_length=10, choices=Notify.choices, default=Notify.WAITING)
+    notify_claimed_at = models.DateTimeField(null=True, blank=True)  
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

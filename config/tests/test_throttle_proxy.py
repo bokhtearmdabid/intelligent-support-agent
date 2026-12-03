@@ -26,15 +26,14 @@ class LoginThrottleProxyTests(APITestCase):
         with with_proxies(0):
             codes = [self.attempt(f"10.0.0.{i}").status_code for i in range(7)]
         self.assertEqual(codes[:5], [400] * 5)
-        self.assertEqual(codes[5:], [429, 429])        # প্রতিবার আলাদা IP বসালেও থামে
+        self.assertEqual(codes[5:], [429, 429])        
 
     def test_behind_one_proxy_only_the_proxy_appended_address_counts(self):
         with with_proxies(1):
             for i in range(5):
-                # client নিজের বানানো প্রথম অংশ বদলাচ্ছে, proxy-র যোগ করা শেষ অংশ এক
                 self.assertEqual(self.attempt(f"1.1.1.{i}, 9.9.9.9").status_code, 400)
             self.assertEqual(self.attempt("2.2.2.2, 9.9.9.9").status_code, 429)
-            self.assertEqual(self.attempt("2.2.2.2, 8.8.8.8").status_code, 400)   # অন্য আসল client
+            self.assertEqual(self.attempt("2.2.2.2, 8.8.8.8").status_code, 400)  
 
     def test_the_setting_is_never_left_unset(self):
         self.assertIn("NUM_PROXIES", settings.REST_FRAMEWORK)
