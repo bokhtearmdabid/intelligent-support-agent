@@ -1,0 +1,80 @@
+name: support-agent
+
+x-app: &app
+  build: .
+  image: support-agent:local
+  env_file: .env.docker
+  restart: unless-stopped
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    env_file: .env.db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/db/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck:
+      # -h 127.0.0.1: TCP। init-এর অস্থায়ী সার্ভার শুধু socket-এ থাকে, তাই আগেভাগে "healthy" হয় না
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]   # শুধু cache, ডিস্কে লেখে না
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  init:                                   # একবার চলে, শেষ হয়
+    <<: *app
+    restart: "no"
+    command: sh -c "python manage.py migrate --noinput && python manage.py setup_checkpoints"
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:8000:8000"             # শুধু নিজের কম্পিউটার থেকে। জনসাধারণের জন্য Caddy
+    depends_on:
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz/', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  notifier:
+    <<: *app
+    command: python manage.py run_notifier
+    depends_on:
+      init: {condition: service_completed_successfully}
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web: {condition: service_healthy}
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
