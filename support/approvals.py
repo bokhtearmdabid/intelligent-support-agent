@@ -55,7 +55,10 @@ def notify_customer(pk):
         pk=pk,
         status__in=[RefundRequest.Status.APPROVED, RefundRequest.Status.REJECTED],
         notify_status=RefundRequest.Notify.WAITING,
-    ).update(notify_status=RefundRequest.Notify.SENDING)          # atomic "দাবি"
+    ).update(
+        notify_status=RefundRequest.Notify.SENDING,
+        notify_claimed_at=timezone.now(),
+    )
     if not claimed:
         return "skipped"
 
@@ -64,7 +67,7 @@ def notify_customer(pk):
         _post_message(refund, _resume_or_none(refund))
     except Exception:
         logger.exception("Could not notify customer for refund request %s", refund.public_id)
-        RefundRequest.objects.filter(pk=pk).update(notify_status=RefundRequest.Notify.SENDING, notify_claimed_at=timezone.now())
+        RefundRequest.objects.filter(pk=pk).update(notify_status=RefundRequest.Notify.WAITING)
         return "failed"
 
     RefundRequest.objects.filter(pk=pk).update(notify_status=RefundRequest.Notify.SENT)

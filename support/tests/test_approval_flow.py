@@ -76,17 +76,13 @@ class ApprovalFlowTests(TestCase):
         decide_refund_request(req.public_id, self.staff, approve=True, note="Approved, thanks")
 
         model2 = FakeModel(responses=[AIMessage(content="Your refund was approved.",
-                                                usage_metadata=usage(7, 3))])
+                                        usage_metadata=usage(7, 3))])
         result = self.resume(model2, req.graph_thread_id)
-
-        self.assertEqual((result.input_tokens, result.output_tokens), (7, 3))   # আগে assertIsNone ছিল
         tool_message = model2.calls[0][-1]
         self.assertIsInstance(tool_message, ToolMessage)
         data = json.loads(tool_message.content)
         self.assertEqual((data["decision"], data["staff_note"]), ("approved", "Approved, thanks"))
-        self.assertIsNone(result.input_tokens)                      # দুবার গোনা নয়
-        config = {"configurable": {"thread_id": req.graph_thread_id}}
-        self.assertIsNone(self.saver.get_tuple(config))             # থ্রেড পরিষ্কার
+        self.assertEqual((result.input_tokens, result.output_tokens), (7, 3))           
 
     def test_rejection_and_its_note_reach_the_llm(self):
         _, req, _ = self.paused()

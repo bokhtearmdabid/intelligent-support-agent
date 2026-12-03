@@ -14,7 +14,7 @@ from support.tests.test_agent import make_tool, tool_call, usage
 from support.tests.test_rag import chunk
 from langgraph.checkpoint.memory import InMemorySaver
 
-USER = object()      # কোনো আসল user লাগে না: tool-গুলো নকল
+USER = object()      
 
 
 class FakeModel:

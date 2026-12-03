@@ -36,8 +36,12 @@ atexit.register(_close_pool)
 
 
 def get_checkpointer():
-    """প্রক্রিয়া-প্রতি একটাই connection pool (প্রথম ব্যবহারে তৈরি)।"""
-    global _pool, _saver
+    if settings.TESTING:
+        raise RuntimeError(
+            "Tests must patch get_checkpointer() with InMemorySaver: "
+            "the real Postgres checkpointer must never run in tests."
+        )
+    global _saver
     if _saver is None:
         with _lock:
             if _saver is None:
