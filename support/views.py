@@ -8,6 +8,8 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
+from django.db.models import Prefetch
+
 from .graph import run_agent
 from .llm import LLMUnavailable
 from .models import SupportConversation
@@ -15,6 +17,7 @@ from .serializers import (
     ChatRequestSerializer,
     ConversationDetailSerializer,
     ConversationListSerializer,
+    RefundRequest,
 )
 from .services import (
     conversations_for_customer,
@@ -110,10 +113,12 @@ class ConversationViewSet(ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = conversations_for_customer(self.request.user)
-
         if self.action == "retrieve":
-            qs = qs.prefetch_related("messages")
-
+            qs = qs.prefetch_related(
+                "messages",
+                Prefetch("refund_requests",
+                         queryset=RefundRequest.objects.select_related("order")),
+            )
         return qs
 
     def get_serializer_class(self):
@@ -121,3 +126,4 @@ class ConversationViewSet(ReadOnlyModelViewSet):
             return ConversationDetailSerializer
 
         return ConversationListSerializer
+    

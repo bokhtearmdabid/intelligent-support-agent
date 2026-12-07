@@ -3,7 +3,6 @@ venv/
 __pycache__/
 *.pyc
 
-# Secrets: কখনো commit নয়
 .env
 .env.*
 !.env.example

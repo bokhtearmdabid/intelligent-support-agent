@@ -14,7 +14,6 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./docker/db/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
     healthcheck:
-      # -h 127.0.0.1: TCP। init-এর অস্থায়ী সার্ভার শুধু socket-এ থাকে, তাই আগেভাগে "healthy" হয় না
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 5s
       timeout: 5s
@@ -23,7 +22,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--save", "", "--appendonly", "no"]   # শুধু cache, ডিস্কে লেখে না
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -31,7 +30,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-  init:                                   # একবার চলে, শেষ হয়
+  init:
     <<: *app
     restart: "no"
     command: sh -c "python manage.py migrate --noinput && python manage.py setup_checkpoints"
@@ -41,8 +40,7 @@ services:
 
   web:
     <<: *app
-    ports:
-      - "127.0.0.1:8000:8000"             # শুধু নিজের কম্পিউটার থেকে। জনসাধারণের জন্য Caddy
+    # কোনো port প্রকাশ করা হয় না: শুধু proxy ভেতরের নেটওয়ার্ক থেকে পৌঁছায়
     depends_on:
       init: {condition: service_completed_successfully}
     healthcheck:
@@ -58,21 +56,26 @@ services:
     depends_on:
       init: {condition: service_completed_successfully}
 
-  caddy:
-    image: caddy:2-alpine
-    profiles: ["https"]
+  proxy:                                   # SPA + reverse proxy (Caddy)
+    build: ./frontend
+    image: support-agent-proxy:local
+    restart: unless-stopped
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     ports:
-      - "80:80"
-      - "443:443"
+      - "${HTTP_BIND:-127.0.0.1:8080}:80"
+      - "${HTTPS_BIND:-127.0.0.1:8443}:443"
     volumes:
-      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
       web: {condition: service_healthy}
-    restart: unless-stopped
+    healthcheck:
+      # Caddy-র admin API (কনটেইনারের ভেতরে): domain-এ HTTPS redirect থাকলেও কাজ করে
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
 volumes:
   pgdata:

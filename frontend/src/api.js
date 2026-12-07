@@ -18,7 +18,14 @@ export function getCookie(name) {
 }
 
 export function isAuthError(error) {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+  if (!(error instanceof ApiError)) return false;
+  if (error.status === 401) return true;
+  if (error.status !== 403) return false;
+  // 403 দুই রকম: সেশন শেষ, অথবা "অনুমতি নেই" (staff-এর নিজের অনুরোধ, customer-এর staff API)।
+  // দ্বিতীয়টায় logout করা ভুল
+  const code = error.data?.code;
+  const detail = typeof error.data?.detail === "string" ? error.data.detail : "";
+  return !(code === "not_allowed" || /permission/i.test(detail));
 }
 
 function firstMessage(data) {
@@ -38,12 +45,16 @@ export function describeError(error) {
   if (error.kind === "timeout") return "The assistant is taking too long to answer. Please try again.";
   switch (error.status) {
     case 400:
+    case 409:
     case 429:
     case 503:
       return firstMessage(error.data) || "Please try again in a moment.";
     case 401:
-    case 403:
       return "Your session has expired. Please log in again.";
+    case 403:
+      return isAuthError(error)
+        ? "Your session has expired. Please log in again."
+        : firstMessage(error.data) || "You are not allowed to do that.";
     case 404:
       return "That item was not found.";
     default:
@@ -129,6 +140,15 @@ export const api = {
     request("/api/chat/", {
       method: "POST",
       timeoutMs: 150000,
-      body: conversationId ? { message, conversation_id: conversationId } : { message },
-    }),
+      body: conversationId ? { message, conversation_id: conversationId } : { message },}),
+  refundRequests: (status, path, signal) =>
+    request(path ?? `/api/staff/refund-requests/?status=${encodeURIComponent(status)}`, { signal }),
+  refundRequest: (id, signal) =>
+    request(`/api/staff/refund-requests/${encodeURIComponent(id)}/`, { signal }),
+  decideRefund: (id, decision, note) =>
+    request(`/api/staff/refund-requests/${encodeURIComponent(id)}/decision/`, {
+      method: "POST",
+      timeoutMs: 120000, // NOTIFY_INLINE চালু থাকলে LLM-এর সময় লাগে
+      body: { decision, note },
+    }),  
 };

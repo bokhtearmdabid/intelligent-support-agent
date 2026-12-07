@@ -73,6 +73,13 @@ jobs:
           cp .env.db.example .env.db
           docker compose config -q
       - run: docker build -t support-agent:ci .
+      - run: docker build -t support-agent-proxy:ci ./frontend
+      - name: Proxy image serves the built app and contains no sources
+        run: |
+          docker run --rm support-agent-proxy:ci sh -c '
+            test -f /srv/index.html &&
+            ls /srv/assets | grep -q "\.js$" &&
+            test ! -e /srv/src && test ! -e /srv/package.json'
       - name: Image hygiene (no secrets or dev files, non-root, server installed)
         run: |
           docker run --rm support-agent:ci sh -c '
@@ -89,3 +96,23 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install pip-audit && pip-audit -r requirements.txt
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: No secrets in the production bundle
+        run: "! grep -rIE 'GOOGLE_API_KEY|DJANGO_SECRET_KEY|POSTGRES_PASSWORD' dist"      
