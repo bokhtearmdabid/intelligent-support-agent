@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, describeError, isAuthError, toLocalPath } from "../api.js";
-import { useAuth } from "../auth.jsx";
+import { useAuth } from "../useAuth.js";
 import { navigate } from "../router.js";
 import Composer from "./Composer.jsx";
 import ConversationList from "./ConversationList.jsx";
 import MessageList from "./MessageList.jsx";
 import RefundPanel from "./RefundPanel.jsx";
+import { isStaff } from "../roles.js";
 
 const POLL_MS = 8000;
 const SLOW_AFTER_MS = 12000;
@@ -178,6 +179,7 @@ export default function ChatPage({ conversationId }) {
         <button type="button" className="primary" disabled={sending} onClick={() => navigate("/chat")}>
           New chat
         </button>
+        {isStaff(user) && <a className="link" href="#/staff">Staff queue</a>}
         <ConversationList
           items={list.items}
           activeId={conversationId}

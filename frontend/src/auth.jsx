@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api.js";
+import { AuthContext } from "./useAuth.js";
 
-const AuthContext = createContext(null);
 const ANONYMOUS = { status: "anonymous", user: null };
 
 export function AuthProvider({ children }) {
@@ -47,10 +47,4 @@ export function AuthProvider({ children }) {
     [state, login, register, logout, expire],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-export function useAuth() {
-  const value = useContext(AuthContext);
-  if (!value) throw new Error("useAuth must be used inside <AuthProvider>");
-  return value;
 }

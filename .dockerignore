@@ -12,3 +12,4 @@ cookies*.txt
 *.log
 docker-compose*.yml
 docs
+frontend

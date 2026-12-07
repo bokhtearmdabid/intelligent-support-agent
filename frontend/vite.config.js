@@ -7,8 +7,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       // changeOrigin ইচ্ছাকৃতভাবে বন্ধ: Host header একই থাকে, তাই Django-র CSRF origin-যাচাই মেলে
-      "/api": { target: "http://127.0.0.1:8000" },
-      "/healthz": { target: "http://127.0.0.1:8000" },
+      "/api": { target: "http://127.0.0.1:8080" },
+      "/healthz": { target: "http://127.0.0.1:8080" },
     },
   },
   test: {

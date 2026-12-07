@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describeError } from "../api.js";
-import { useAuth } from "../auth.jsx";
+import { useAuth } from "../useAuth.js";
 
 export function AuthPage({ mode }) {
   const isRegister = mode === "register";

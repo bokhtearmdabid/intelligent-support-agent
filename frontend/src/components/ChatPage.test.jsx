@@ -2,11 +2,22 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { expire, logout } = vi.hoisted(() => ({ expire: vi.fn(), logout: vi.fn() }));
 
-vi.mock("../auth.jsx", () => ({
-  useAuth: () => ({ user: { email: "rahim@example.com" }, logout, expire }),
+const { expire } = vi.hoisted(() => ({
+  expire: vi.fn(),
 }));
+
+vi.mock("../useAuth.js", () => ({
+  useAuth: () => ({
+    user: {
+      email: "customer@example.com",
+      role: "customer",
+    },
+    logout: vi.fn(),
+    expire,
+  }),
+}));
+
 
 vi.mock("../api.js", async (importOriginal) => {
   const actual = await importOriginal();

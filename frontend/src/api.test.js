@@ -120,3 +120,25 @@ describe("toLocalPath", () => {
     expect(toLocalPath("/api/x/?a=1")).toBe("/api/x/?a=1");
   });
 });
+
+describe("403 is not always an expired session", () => {
+  it("treats 'not allowed' and permission errors as real answers, not logouts", () => {
+    const own = new ApiError(403, { detail: "You cannot decide your own request.", code: "not_allowed" });
+    const perm = new ApiError(403, { detail: "You do not have permission to perform this action." });
+    expect(isAuthError(own)).toBe(false);
+    expect(isAuthError(perm)).toBe(false);
+    expect(describeError(own)).toBe("You cannot decide your own request.");
+    expect(describeError(perm)).toMatch(/permission/i);
+  });
+
+  it("still treats missing credentials and CSRF failures as an expired session", () => {
+    expect(isAuthError(new ApiError(403, { detail: "Authentication credentials were not provided." }))).toBe(true);
+    expect(isAuthError(new ApiError(403, { detail: "CSRF Failed: CSRF token missing." }))).toBe(true);
+    expect(isAuthError(new ApiError(403, null))).toBe(true);
+  });
+
+  it("shows our own message for 409 conflicts", () => {
+    const conflict = new ApiError(409, { detail: "This request has already been decided.", code: "already_decided" });
+    expect(describeError(conflict)).toBe("This request has already been decided.");
+  });
+});

@@ -1,0 +1,42 @@
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	request_body {
+		max_size 64KB
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	handle /favicon.ico {
+		respond 204
+	}
+
+	# Vite-এর hash-যুক্ত ফাইল: নাম বদলায়, তাই চিরকাল cache করা নিরাপদ
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# HTML "শেল": কখনো cache নয়। CSP শুধু এখানে (Django admin অপ্রভাবিত)
+	@shell path / /index.html
+	handle @shell {
+		root * /srv
+		header Cache-Control "no-cache"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		file_server
+	}
+
+	# বাকি সব (API, admin, health, admin-এর static) Django-তে
+	handle {
+		reverse_proxy web:8000
+	}
+
+	# HTTPS যাচাইয়ের পর, ধাপে ধাপে বাড়িয়ে (HSTS ব্রাউজারে আটকে যায়):
+	# header Strict-Transport-Security "max-age=3600"
+}
